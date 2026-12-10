@@ -12,9 +12,17 @@ Daily, bias-corrected weather data from 1990 to 2024 for five stations: Chilas, 
 
 Given today's readings at a station, predict tomorrow's mean temperature (`temperature_2m_mean`). The target is made by shifting that column back one day, separately for each station, so the last day of one station never leaks into the next.
 
-## A problem I found in the data
+## Problems I found in the data
 
-While cleaning, I found 265 rows with a negative `sunshine_duration`, which is physically impossible. All 265 are from before 2016, and none are from after. That pattern points to my bias correction pushing near-zero values below zero, though I haven't proven that. I set those values to 0 for this project. The published dataset still has them, and I plan to fix the correction and release a new version.
+While cleaning and setting input ranges for the API, I found three columns with values that break physical limits:
+
+| Column | Problem |
+|---|---|
+| `sunshine_duration` | 265 negative values, all from before 2016 |
+| `cloud_cover_mean` | 126 values above 100, and a minimum of about -18 |
+| `precipitation_hours` | 1,044 values above 24 (up to 72.8), almost all at Hunza and Khunjerab |
+
+The sunshine pattern (all pre-2016, none after) points to my bias correction pushing near-zero values past their limit, and the other two look like the same kind of problem. I haven't proven the cause, so treat it as a likely explanation. I set the negative sunshine values to 0 for this project. Cloud cover and precipitation hours were left as they are, since they affect under 2% of rows. The published dataset still has all of it, and I plan to fix the correction script and release a new version.
 
 Sunshine duration turned out not to matter for the model anyway (see below), so it isn't in the final feature set.
 
@@ -66,6 +74,37 @@ A scikit-learn pipeline with a one-hot encoder for `station` and a `HistGradient
 
 I dropped location and sun-time columns (`lat`, `lon`, `district`, `elevation_m`, `sunrise`, `sunset`, `daylight_duration`), the labels `era5_period` and `bias_corrected`, and `et0_fao_evapotranspiration`.
 
+## Running the API
+
+You only need Docker installed.
+
+```bash
+docker build -t era5-api .
+docker run -p 8000:8000 era5-api
+```
+
+Open [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs) and use `POST /predict`.
+
+The endpoint takes today's readings for one station, plus the mean temperature 1 and 3 days ago (`mean_1d_ago`, `mean_3d_ago`). It works out the two changes itself, asks the model for the change in temperature, and returns today's mean plus that change.
+
+Example request:
+
+```bash
+curl -X POST http://127.0.0.1:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"station":"Chilas","temperature_2m_max":24.1,"temperature_2m_min":13.8,"temperature_2m_mean":18.4,"apparent_temperature_max":25.5,"apparent_temperature_min":14.4,"apparent_temperature_mean":19.0,"precipitation_sum":3.1,"rain_sum":3.1,"snowfall_sum":0.0,"precipitation_hours":6.0,"wind_speed_10m_max":4.8,"wind_speed_10m_mean":1.9,"wind_gusts_10m_max":24.1,"wind_direction_10m_dominant":221.0,"shortwave_radiation_sum":23.56,"cloud_cover_mean":56.0,"weather_code":55,"month":5,"mean_1d_ago":18.8,"mean_3d_ago":24.5}'
+```
+
+Example response:
+
+```json
+{"predicted_temperature": 19.21}
+```
+
+The same weather with `"station": "Hunza"` gives about 18.82, so the station is being used by the model. This matches what the model returns in the notebook for the same row.
+
+Text is cleaned before it's checked, so `" GILGIT "` is accepted as `Gilgit`. A station outside the five returns a 422 that lists them. Input ranges sit just outside what the model saw in training. For `cloud_cover_mean` (-20 to 110) and `precipitation_hours` (up to 75) that goes past the physical limits, because the training data does too (see "Problems I found in the data").
+
 ## Limits
 
 The model only sees one station's own readings from today and the last few days. Tomorrow's weather depends a lot on what the atmosphere is doing around it, like systems moving in from elsewhere, and that isn't in this table. Temperature also changes slowly from day to day, so "same as today" is already hard to beat. A 3% gain is honest, but it's small.
@@ -74,9 +113,9 @@ The data is bias-corrected reanalysis, not raw station measurements, and the cor
 
 ## What's next
 
-- Wrap the model in a FastAPI service and a Docker container, the same way I did for my [insurance charges API](https://github.com/arkalibaig/insurance-charges-api)
 - Try adding the other stations' same-day changes as inputs, since weather in one valley may show up in the next a day later
-- Fix the sunshine values in the dataset and publish a new version
+- Fix the correction script so sunshine, cloud cover and precipitation hours stay within their physical limits (`rain_sum` also goes above `precipitation_sum` in places), then publish a new dataset version and retrain
+- Add automated tests for the API, the same way I plan to for the insurance one
 
 ## Author
 
