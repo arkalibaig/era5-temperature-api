@@ -6,7 +6,7 @@ The result is a small but real gain over the lazy guess of "tomorrow will be the
 
 ## The data
 
-Daily, bias-corrected weather data from 1990 to 2024 for five stations: Chilas, Gilgit, Hunza, Khunjerab and Skardu. Each row is one station on one day, with temperatures, precipitation, wind, radiation, cloud cover and a weather code. I published the dataset on Kaggle and Zenodo: [dataset link here].
+Daily, bias-corrected weather data from 1990 to 2024 for five stations: Chilas, Gilgit, Hunza, Khunjerab and Skardu. Each row is one station on one day, with temperatures, precipitation, wind, radiation, cloud cover and a weather code. I published the dataset on Kaggle.
 
 ## The problem
 
