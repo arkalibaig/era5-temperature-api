@@ -1,0 +1,9 @@
+era5-api/
+.venv/
+era_5.csv
+__pycache__/
+.ipynb_checkpoints/
+*.ipynb
+
+
+temp_change_model.joblib
